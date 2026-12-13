@@ -1,0 +1,140 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name'
+        required: true
+        default: 'v1.0.0-rc.1-macos.1'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build macOS Universal
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Universal .app and run offline checks
+        run: |
+          chmod +x macos/build.sh
+          ./macos/build.sh --test
+          lipo -info macos/build/Release/V1BootDisk.app/Contents/MacOS/V1BootDisk
+
+      - name: Package .zip and .dmg
+        run: |
+          mkdir -p dist dmg-stage
+          ditto -c -k --sequesterRsrc --keepParent \
+            macos/build/Release/V1BootDisk.app \
+            dist/V1BootDisk-macos-universal.zip
+
+          cp -R macos/build/Release/V1BootDisk.app dmg-stage/
+          ln -s /Applications dmg-stage/Applications
+
+          for i in 1 2 3; do
+            if hdiutil create -volname "PowerShot V1 BootDisk" \
+              -srcfolder dmg-stage -ov -format UDZO \
+              dist/V1BootDisk-macos-universal.dmg; then
+              break
+            fi
+            if [ "$i" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 3
+          done
+          rm -rf dmg-stage
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-dist
+          path: dist/
+
+  build-windows:
+    name: Build Windows x86
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build and run offline checks
+        shell: pwsh
+        run: |
+          .\build.ps1 -Test
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -Path bin\Release\net48\V1BootDisk.exe -Destination dist\V1BootDisk.exe
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-dist
+          path: dist/V1BootDisk.exe
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release-assets
+          sha256sum V1BootDisk-macos-universal.dmg V1BootDisk-macos-universal.zip V1BootDisk.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          cat <<'NOTES' > release-notes.md
+          ## PowerShot V1 BootDisk (macOS + Windows)
+
+          > [!WARNING]
+          > **非官方实验版，Use at your own risk。** 两个标志都会持久保存，写入中断可能导致相机无法启动或 SD 卡数据损坏。操作前请先备份照片和原有启动文件，并给电池充满电。
+
+          ### 下载说明
+          - **macOS (12.0+ Universal: Apple Silicon `arm64` + Intel `x86_64`)**
+            - `V1BootDisk-macos-universal.dmg`（推荐，拖入 `Applications` 使用）
+            - `V1BootDisk-macos-universal.zip`
+            - 首次打开若遇到 Gatekeeper 提示未公证（ad-hoc 签名），可右键点击应用选择 **打开**，或在终端执行：
+              ```zsh
+              xattr -cr /Applications/V1BootDisk.app
+              ```
+            - 使用前请关闭 macOS 的“照片”“图像捕捉”或 EOS Utility 等可能占用相机的软件，并将相机 USB 连接设为“照片导入/遥控”。
+          - **Windows (10/11, .NET Framework 4.8)**
+            - `V1BootDisk.exe`
+          - **校验**
+            - `SHA256SUMS.txt`
+          NOTES
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              release-assets/V1BootDisk-macos-universal.dmg \
+              release-assets/V1BootDisk-macos-universal.zip \
+              release-assets/V1BootDisk.exe \
+              release-assets/SHA256SUMS.txt \
+              --clobber
+            gh release edit "$TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" \
+              release-assets/V1BootDisk-macos-universal.dmg \
+              release-assets/V1BootDisk-macos-universal.zip \
+              release-assets/V1BootDisk.exe \
+              release-assets/SHA256SUMS.txt \
+              --title "$TAG" \
+              --notes-file release-notes.md
+          fi
