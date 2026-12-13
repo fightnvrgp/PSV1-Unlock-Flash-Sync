@@ -121,20 +121,22 @@ jobs:
             - `SHA256SUMS.txt`
           NOTES
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" \
               release-assets/V1BootDisk-macos-universal.dmg \
               release-assets/V1BootDisk-macos-universal.zip \
               release-assets/V1BootDisk.exe \
               release-assets/SHA256SUMS.txt \
+              -R "${{ github.repository }}" \
               --clobber
-            gh release edit "$TAG" --notes-file release-notes.md
+            gh release edit "$TAG" -R "${{ github.repository }}" --notes-file release-notes.md
           else
             gh release create "$TAG" \
               release-assets/V1BootDisk-macos-universal.dmg \
               release-assets/V1BootDisk-macos-universal.zip \
               release-assets/V1BootDisk.exe \
               release-assets/SHA256SUMS.txt \
+              -R "${{ github.repository }}" \
               --title "$TAG" \
               --notes-file release-notes.md
           fi
