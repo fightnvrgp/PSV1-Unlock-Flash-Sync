@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag name'
         required: true
-        default: 'v1.0.0-rc.1-macos.1'
+        default: 'v1.0.0-rc.1-macos.2'
         type: string
 
 permissions:
@@ -105,6 +105,12 @@ jobs:
 
           > [!WARNING]
           > **非官方实验版，Use at your own risk。** 两个标志都会持久保存，写入中断可能导致相机无法启动或 SD 卡数据损坏。操作前请先备份照片和原有启动文件，并给电池充满电。
+
+          ### 更新内容
+          - 修复 macOS 15 `ImageCaptureCore` 异步枚举过早结束导致“未找到 PowerShot V1”的问题
+          - 改用进程内持久化 `ICDeviceBrowser`（`SharedDeviceRegistry`），修复同进程内二次读取或确认写入时无法重新枚举相机的问题
+          - 增强 `deviceDidBecomeReady` 等待与主线程关闭防死锁，补全 `RunLog` 线程安全锁与 `session.txt` 错误日志
+          - 已在 macOS 15.7.7（Apple Silicon）+ PowerShot V1（固件 `3-1.2.0`）上完成连续 3 轮真机只读实测与 76 项离线测试
 
           ### 下载说明
           - **macOS (12.0+ Universal: Apple Silicon `arm64` + Intel `x86_64`)**

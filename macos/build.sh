@@ -113,9 +113,9 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.0.0-rc.1</string>
+  <string>1.0.0-rc.1-macos.2</string>
   <key>CFBundleVersion</key>
-  <string>1.0.0</string>
+  <string>1.0.2</string>
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
   <key>NSHighResolutionCapable</key>
